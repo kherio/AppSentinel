@@ -118,7 +118,8 @@ public final class ServerConfig {
     @NonNull
     public static String getLocalToken() {
         String token = sPreferences.getString(LOCAL_TOKEN, null);
-        if (TextUtils.isEmpty(token)) {
+        // Tokens from older versions (3-5 dictionary words) are weak: regenerate them
+        if (token == null || !token.matches("[0-9a-f]{64}")) {
             token = generateToken();
             sPreferences.edit().putString(LOCAL_TOKEN, token).apply();
         }
@@ -197,13 +198,12 @@ public final class ServerConfig {
     @AnyThread
     @NonNull
     private static String generateToken() {
-        Context context = ContextUtils.getContext();
-        String[] wordList = context.getResources().getStringArray(R.array.word_list);
-        SecureRandom secureRandom = new SecureRandom();
-        String[] tokenItems = new String[3 + secureRandom.nextInt(3)];
-        for (int i = 0; i < tokenItems.length; ++i) {
-            tokenItems[i] = wordList[secureRandom.nextInt(wordList.length)];
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        StringBuilder sb = new StringBuilder(64);
+        for (byte b : bytes) {
+            sb.append(String.format(Locale.ROOT, "%02x", b));
         }
-        return TextUtils.join("-", tokenItems);
+        return sb.toString();
     }
 }

@@ -223,8 +223,9 @@ public class DataTransmissionTest {
                     DataOutputStream output = new DataOutputStream(socket.getOutputStream());
                     readFrame(input); // Client protocol.
                     readFrame(input); // Client nonce.
-                    writeFrame(output, new byte[32]); // Invalid server HMAC.
                     writeFrame(output, new byte[32]); // Server nonce.
+                    readFrame(input); // Client proof.
+                    writeFrame(output, new byte[32]); // Invalid server HMAC.
                     output.flush();
                 }
                 return null;
@@ -264,10 +265,15 @@ public class DataTransmissionTest {
                 writeFrame(output, DataTransmission.PROTOCOL_VERSION.getBytes(StandardCharsets.UTF_8));
                 writeFrame(output, new byte[32]);
                 output.flush();
-                readFrame(input); // Server proof.
                 readFrame(input); // Server nonce.
                 writeFrame(output, new byte[32]); // Invalid client proof.
                 output.flush();
+                try {
+                    // The server must close the connection without sending any proof.
+                    assertEquals(-1, socket.getInputStream().read());
+                } catch (java.net.SocketException ignored) {
+                    // Connection reset is equally fine.
+                }
             }
             Throwable failure = server.get(2, TimeUnit.SECONDS);
             assertTrue("Unexpected server result: " + failure,

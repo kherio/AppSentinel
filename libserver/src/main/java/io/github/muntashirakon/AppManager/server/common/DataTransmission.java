@@ -24,7 +24,7 @@ public final class DataTransmission implements Closeable {
     /**
      * Protocol version. Specification: <code>protocol-version,token</code>
      */
-    public static final String PROTOCOL_VERSION = "1.2.4";
+    public static final String PROTOCOL_VERSION = "1.3.0";
 
     public enum Role {
         Server,
@@ -166,58 +166,64 @@ public final class DataTransmission implements Closeable {
      */
     public void shakeHands(@NonNull String token, Role role) throws IOException {
         Objects.requireNonNull(token);
+        // Mutual authentication. The server never sends anything derived from the token until the
+        // client has proven that it knows the token, so a remote party cannot harvest material for
+        // an offline guess of the token.
+        //   C -> S: version, Nonce_C
+        //   S -> C: Nonce_S
+        //   C -> S: HMAC(token, "C" | Nonce_C | Nonce_S)
+        //   S -> C: HMAC(token, "S" | Nonce_C | Nonce_S)   (only if the client proof is valid)
         if (role == Role.Client) {
-            FLog.log("DataTransmission#shakeHands: Client protocol: " + PROTOCOL_VERSION);
-            // Send protocol version and client challenge (Nonce_C)
             sendMessage(PROTOCOL_VERSION.getBytes(StandardCharsets.UTF_8));
             byte[] nonceC = AuthUtils.generateNonce();
             sendMessage(nonceC);
-
-            // Receive server's HMAC proof and server nonce (HMAC_S, None_S)
-            byte[] serverHmac = readMessage();
             byte[] nonceS = readMessage();
-
-            // Validate server (HMAC_S == HMAC(token, Nonce_C)?)
-            byte[] expectedServerHmac = AuthUtils.calculateHmac(token, nonceC);
-            if (!MessageDigest.isEqual(serverHmac, expectedServerHmac)) {
+            if (nonceS.length != 32) {
+                throw new IOException("Unauthorized server: invalid challenge.");
+            }
+            sendMessage(AuthUtils.calculateHmac(token, concat((byte) 'C', nonceC, nonceS)));
+            byte[] serverHmac;
+            try {
+                serverHmac = readMessage();
+            } catch (IOException e) {
+                // The server closes the connection without a proof if our proof was rejected
+                throw new IOException("Unauthorized server: no proof received (wrong token?).", e);
+            }
+            byte[] expected = AuthUtils.calculateHmac(token, concat((byte) 'S', nonceC, nonceS));
+            if (!MessageDigest.isEqual(serverHmac, expected)) {
                 FLog.log("DataTransmission#shakeHands: Rogue server detected! Connection dropped.");
                 throw new IOException("Unauthorized server: HMAC mismatch.");
             }
-
-            // Prove legitimacy of client to the server (HMAC_C = HMAC(token, Nonce_S)
-            byte[] clientHmac = AuthUtils.calculateHmac(token, nonceS);
-            sendMessage(clientHmac);
-
         } else if (role == Role.Server) {
-            FLog.log("DataTransmission#shakeHands: Server protocol: " + PROTOCOL_VERSION);
-            // Receive protocol version and client nonce (Nonce_C)
             String clientProtocol = new String(readMessage(), StandardCharsets.UTF_8);
             if (!PROTOCOL_VERSION.equals(clientProtocol)) {
                 throw new ProtocolVersionException("Client protocol version: " + clientProtocol + ", " +
                         "Server protocol version: " + PROTOCOL_VERSION);
             }
             byte[] nonceC = readMessage();
-
-            // Prove legitimacy of server to the client (HMAC_S = HMAC(token, Nonce_C))
-            byte[] serverHmac = AuthUtils.calculateHmac(token, nonceC);
-            sendMessage(serverHmac);
-
-            // Send challenge to client (Nonce_S)
+            if (nonceC.length != 32) {
+                throw new IOException("Unauthorized client: invalid challenge.");
+            }
             byte[] nonceS = AuthUtils.generateNonce();
             sendMessage(nonceS);
-
-            // Receive client's HMAC (HMAC_C)
             byte[] clientHmac = readMessage();
-
-            // Validate client (HMAC_C == HMAC(token, Nonce_S)?)
-            byte[] expectedClientHmac = AuthUtils.calculateHmac(token, nonceS);
-            if (MessageDigest.isEqual(clientHmac, expectedClientHmac)) {
-                FLog.log("DataTransmission#shakeHands: Authentication successful.");
-            } else {
+            byte[] expected = AuthUtils.calculateHmac(token, concat((byte) 'C', nonceC, nonceS));
+            if (!MessageDigest.isEqual(clientHmac, expected)) {
                 FLog.log("DataTransmission#shakeHands: Authentication failed.");
                 throw new IOException("Unauthorized client: HMAC mismatch.");
             }
+            sendMessage(AuthUtils.calculateHmac(token, concat((byte) 'S', nonceC, nonceS)));
+            FLog.log("DataTransmission#shakeHands: Authentication successful.");
         }
+    }
+
+    @NonNull
+    private static byte[] concat(byte label, @NonNull byte[] a, @NonNull byte[] b) {
+        byte[] out = new byte[1 + a.length + b.length];
+        out[0] = label;
+        System.arraycopy(a, 0, out, 1, a.length);
+        System.arraycopy(b, 0, out, 1 + a.length, b.length);
+        return out;
     }
 
     /**

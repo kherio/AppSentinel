@@ -44,7 +44,7 @@ public final class ServerRunner {
     public static void main(String[] args) {
         try {
             FLog.writeLog = true;
-            FLog.log("Arguments: " + Arrays.toString(args));
+            FLog.log("Arguments: <redacted>");
             if (args == null || args.length == 0) {
                 return;
             }
@@ -73,7 +73,7 @@ public final class ServerRunner {
             configParams.put(PARAM_UID, "" + Process.myUid());
             configParams.put(PARAM_CLASSPATH, Objects.requireNonNull(System.getenv("CLASSPATH")));
             // Set server info
-            LifecycleAgent.sServerInfo.startArgs = paramsStr;
+            LifecycleAgent.sServerInfo.startArgs = paramsStr.replaceAll("token:[^,]*", "token:<redacted>");
             LifecycleAgent.sServerInfo.startTime = System.currentTimeMillis();
             LifecycleAgent.sServerInfo.startRealTime = SystemClock.elapsedRealtime();
             // Print debug
