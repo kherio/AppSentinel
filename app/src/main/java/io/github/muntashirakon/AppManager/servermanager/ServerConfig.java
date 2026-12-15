@@ -36,6 +36,7 @@ public final class ServerConfig {
 
     public static final int DEFAULT_ADB_PORT = 5555;
     private static final String LOCAL_TOKEN = "l_token";
+    private static final java.util.Map<String, String> sAssetHashes = new java.util.HashMap<>();
     private static final SharedPreferences sPreferences = ContextUtils.getContext()
             .getSharedPreferences("server_config", Context.MODE_PRIVATE);
 
@@ -95,7 +96,10 @@ public final class ServerConfig {
             int currentUserId = UserHandleHidden.myUserId();
             int debug = BuildConfig.DEBUG ? 1 : 0;
 
-            return String.format(Locale.ROOT, "%s %d %s %s %s %s %d %d",
+            String amJarSha256 = getAssetSha256(ContextUtils.getContext(), amJarName);
+            String mainJarSha256 = getAssetSha256(ContextUtils.getContext(), mainJarName);
+
+            return String.format(Locale.ROOT, "%s %d %s %s %s %s %d %d %s %s",
                     executable.getAbsolutePath(),
                     port,
                     token,
@@ -103,14 +107,42 @@ public final class ServerConfig {
                     mainJarName,
                     appId,
                     currentUserId,
-                    debug
+                    debug,
+                    amJarSha256,
+                    mainJarSha256
             );
         }
         throw new UnsupportedOperationException(executable.getAbsolutePath() + " does not exists!");
     }
 
     /**
-     * Get existing or generate new 16-digit token for client session
+     * SHA-256 (lowercase hex) of a bundled asset. The privileged launcher refuses to run a jar
+     * that does not match, so a jar swapped on shared storage cannot be executed as shell/root.
+     */
+    @NonNull
+    private static synchronized String getAssetSha256(@NonNull Context context, @NonNull String assetName) {
+        String cached = sAssetHashes.get(assetName);
+        if (cached != null) return cached;
+        try (java.io.InputStream is = context.getAssets().open(assetName)) {
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = is.read(buf)) > 0) {
+                digest.update(buf, 0, n);
+            }
+            StringBuilder sb = new StringBuilder(64);
+            for (byte b : digest.digest()) {
+                sb.append(String.format(Locale.ROOT, "%02x", b));
+            }
+            sAssetHashes.put(assetName, sb.toString());
+            return sb.toString();
+        } catch (IOException | java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Could not hash " + assetName, e);
+        }
+    }
+
+    /**
+     * Get existing or generate new token for client session
      *
      * @return Existing or new token
      */
