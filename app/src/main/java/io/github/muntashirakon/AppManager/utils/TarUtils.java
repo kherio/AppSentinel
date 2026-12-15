@@ -159,6 +159,11 @@ public final class TarUtils {
                                 "\nExpected dest: " + new File(realDestPath, entry.getName()) +
                                 "\nActual path: " + (filename != null ? new File(realDestPath, filename) : realDestPath));
                     }
+                    // A previously extracted symbolic link may redirect this entry outside of dest
+                    if (realDestPath != null && !Paths.isParentInside(realDestPath, filename)) {
+                        throw new IOException("Zip slip vulnerability detected (via symbolic link)!" +
+                                "\nEntry: " + entry.getName());
+                    }
                     Path file;
                     if (entry.isDirectory()) {
                         file = dest.createDirectoriesIfRequired(filename);
@@ -191,7 +196,7 @@ public final class TarUtils {
                     } else {
                         // Zip slip vulnerability might still be present
                         String realFilePath = file.getRealFilePath();
-                        if (realDestPath != null && realFilePath != null && !realFilePath.startsWith(realDestPath)) {
+                        if (realDestPath != null && realFilePath != null && !Paths.isInside(realDestPath, realFilePath)) {
                             throw new IOException("Zip slip vulnerability detected!" +
                                     "\nExpected dest: " + new File(realDestPath, entry.getName()) +
                                     "\nActual path: " + realFilePath);

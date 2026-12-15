@@ -9,4 +9,6 @@
 
     <include domain="sharedpref" path="." />
     <exclude domain="sharedpref" path="WebViewChromiumPrefs.xml" />
+    <!-- Contains the local server token -->
+    <exclude domain="sharedpref" path="server_config.xml" />
 </full-backup-content>
