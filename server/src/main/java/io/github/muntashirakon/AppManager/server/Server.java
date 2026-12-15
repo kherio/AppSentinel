@@ -42,7 +42,8 @@ class Server implements Closeable {
             throws IOException {
         mToken = token;
         mLifecycleAgent = lifecycleAgent;
-        mServer = new ServerSocket(port);
+        // Bind to loopback only; never expose the privileged server to the network
+        mServer = new ServerSocket(port, 1, java.net.InetAddress.getByName("127.0.0.1"));
         mOnReceiveCallback = onReceiveCallback;
     }
 
