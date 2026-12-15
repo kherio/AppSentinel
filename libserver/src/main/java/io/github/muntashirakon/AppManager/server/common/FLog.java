@@ -29,7 +29,7 @@ public class FLog {
                 fos.write(new Date().toString().getBytes());
                 fos.write("\n\n".getBytes());
                 chown(file.getAbsolutePath(), 2000, 2000);
-                chmod(file.getAbsolutePath(), 0755);
+                chmod(file.getAbsolutePath(), 0600);
             }
         } catch (Exception e) {
             e.printStackTrace();

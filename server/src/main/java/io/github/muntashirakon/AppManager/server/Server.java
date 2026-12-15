@@ -63,7 +63,10 @@ class Server implements Closeable {
                 mDataTransmission = new DataTransmission(mClient.getOutputStream(), mClient.getInputStream(),
                         mOnReceiveCallback);
                 // Handshake: check if tokens matched
+                // Do not let an unauthenticated peer hold the only slot forever
+                mClient.setSoTimeout(10_000);
                 mDataTransmission.shakeHands(mToken, DataTransmission.Role.Server);
+                mClient.setSoTimeout(0);
                 // Send broadcast message to the system that the server has connected
                 mLifecycleAgent.onConnected();
                 // Handle the data received initially from the client

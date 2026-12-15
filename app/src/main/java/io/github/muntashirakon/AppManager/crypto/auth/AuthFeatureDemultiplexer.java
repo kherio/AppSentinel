@@ -39,7 +39,9 @@ public class AuthFeatureDemultiplexer extends BaseActivity {
         intent.removeExtra(EXTRA_AUTH);
         intent.removeExtra(EXTRA_FEATURE);
 
-        if (!AuthManager.getKey().equals(auth)) {
+        if (auth == null || !java.security.MessageDigest.isEqual(
+                AuthManager.getKey().getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                auth.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
             // Invalid authorization key
             // TODO: 16/3/22 Display a nice error message
             finishAndRemoveTask();
@@ -51,7 +53,8 @@ public class AuthFeatureDemultiplexer extends BaseActivity {
                 launchProfile(intent);
                 break;
             default:
-                throw new RuntimeException("Invalid feature: " + feature);
+                finishAndRemoveTask();
+                return;
         }
         finish();
     }

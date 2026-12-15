@@ -329,6 +329,26 @@ public final class Paths {
     }
 
     /**
+     * Whether {@code path} is {@code basePath} itself or located inside it. Unlike a plain
+     * {@code startsWith}, {@code /a/bc} is not considered to be inside {@code /a/b}.
+     */
+    public static boolean isInside(@NonNull String basePath, @NonNull String path) {
+        String base = basePath.endsWith(File.separator) ? basePath : basePath + File.separator;
+        return path.equals(basePath) || path.startsWith(base);
+    }
+
+    /**
+     * Whether the canonical parent directory of {@code destRoot/relativeName} is still inside
+     * {@code destRoot}, i.e. no symbolic link extracted earlier redirects it elsewhere.
+     */
+    public static boolean isParentInside(@NonNull String destRoot, @NonNull String relativeName)
+            throws java.io.IOException {
+        File parent = new File(destRoot, relativeName).getParentFile();
+        if (parent == null) return true;
+        return isInside(new File(destRoot).getCanonicalPath(), parent.getCanonicalPath());
+    }
+
+    /**
      * Normalize the given path. It resolves {@code ..} to find the ultimate path which may or may not be the real path
      * since it does not check for symbolic links.
      *
